@@ -1,4 +1,4 @@
-# ChurnLens — Bank Customer Churn Prediction
+# ChurnLens - Bank Customer Churn Prediction
 
 A portfolio-ready ML application built around the bank churn Kaggle competition. It includes a Streamlit interface, a FastAPI inference service, a reproducible LightGBM training pipeline, single-record prediction, and batch CSV scoring, and a transparent retention-action layer.
 

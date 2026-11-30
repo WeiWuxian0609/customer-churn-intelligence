@@ -34,6 +34,35 @@ if not MODEL_PATH.exists():
 bundle = get_bundle()
 threshold_default = float(bundle.get("threshold", 0.5))
 
+
+def prepare_batch_input(frame: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """
+    Prevent NaN-to-integer failures during feature engineering.
+
+    Missing numeric values are filled with the uploaded batch median; missing
+    categorical values are filled with the batch mode (or "Unknown" if the
+    whole column is empty). The original uploaded data remains unchanged.
+    """
+    clean = frame.copy()
+    required = [col for col in REQUIRED_INPUTS if col in clean.columns]
+    missing_count = int(clean[required].isna().sum().sum())
+
+    for col in required:
+        if not clean[col].isna().any():
+            continue
+
+        if pd.api.types.is_numeric_dtype(clean[col]):
+            median = clean[col].median()
+            # An entirely empty numeric column has no median.
+            fill_value = 0 if pd.isna(median) else median
+            clean[col] = clean[col].fillna(fill_value)
+        else:
+            modes = clean[col].mode(dropna=True)
+            fill_value = modes.iloc[0] if not modes.empty else "Unknown"
+            clean[col] = clean[col].fillna(fill_value)
+
+    return clean, missing_count
+
 with st.sidebar:
     st.header("Prediction settings")
     threshold = st.slider("Churn alert threshold", 0.05, 0.95, threshold_default, 0.01,
@@ -101,7 +130,13 @@ with tab_batch:
             st.write(f"Loaded **{len(data):,}** customer records.")
             st.dataframe(data.head(10), use_container_width=True)
             if st.button("Score uploaded customers", type="primary"):
-                scored = predict_frame(data, bundle, threshold)
+                scoring_data, imputed_cells = prepare_batch_input(data)
+                if imputed_cells:
+                    st.info(
+                        f"Filled {imputed_cells:,} missing input cells before "
+                        "feature engineering (numeric: median, categorical: mode)."
+                    )
+                scored = predict_frame(scoring_data, bundle, threshold)
                 if "id" in data.columns:
                     scored.insert(0, "id", data["id"].values)
                 st.success("Scoring complete.")
